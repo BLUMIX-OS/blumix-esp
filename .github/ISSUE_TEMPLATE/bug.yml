@@ -1,0 +1,146 @@
+
+name: Bug Report
+description: Report a bug or unexpected behavior in the operating system.
+title: "[BUG]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug!
+        Please provide as much detail as possible to help us investigate and fix the issue.
+
+  - type: textarea
+    id: bug_description
+    attributes:
+      label: Bug Description
+      description: Clearly describe the bug you encountered.
+      placeholder: What happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction_steps
+    attributes:
+      label: Steps to Reproduce
+      description: Explain how to reproduce the bug.
+      placeholder: |
+        1. Boot the operating system.
+        2. Open...
+        3. Perform...
+        4. Observe the issue.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: Expected Behavior
+      description: What should happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual_behavior
+    attributes:
+      label: Actual Behavior
+      description: What happens when the bug occurs?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Bug Severity
+      description: How seriously does this bug affect the system?
+      options:
+        - Critical - System crashes or becomes unusable
+        - High - Major functionality is broken
+        - Medium - Feature works incorrectly
+        - Low - Minor issue or visual bug
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: Operating System Version
+      placeholder: e.g. 1.0.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: System Architecture
+      options:
+        - x86_64
+        - x86 (32-bit)
+        - ARM64
+        - ARM32
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: boot_method
+    attributes:
+      label: Boot Method
+      options:
+        - UEFI
+        - BIOS
+        - Virtual Machine
+        - Other
+        - Unknown
+    validations:
+      required: false
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware Information
+      description: Include CPU, GPU, RAM, motherboard, and other relevant hardware.
+      placeholder: Describe your hardware...
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and Error Messages
+      description: Provide relevant kernel logs, crash reports, or error messages.
+      render: shell
+      placeholder: Paste logs here...
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or Videos
+      description: Attach screenshots or videos demonstrating the bug.
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Additional Context
+      description: Provide any other relevant information.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have searched for existing bug reports.
+          required: true
+        - label: I am using the latest available version.
+          required: true
+        - label: I have provided steps to reproduce the bug.
+          required: true
+        - label: I have provided all relevant information.
+          required: true
