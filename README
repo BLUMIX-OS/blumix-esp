@@ -2,3 +2,8 @@ blumix esp
 ============
 
 Blumix ESP is an ESP32-based hardware interface that enables communication between the SNES and the Bluemix server.
+
+
+Minimum python version: 3.12
+Minimum DTC version 1.4.6
+esptool must be installed globally in PATH using --break-system-packages in linux

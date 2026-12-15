@@ -1,0 +1,33 @@
+
+Used ESP32:
+
+Specifications:
+* ESP32 (datasheet)
+* CPU: Xtensa® Dual-Core 32-bit LX6
+* ROM: 448 KBytes
+* RAM: 520 Kbytes
+* Flash: 4 MB
+* Maximum clock speed: 240 MHz
+* Standard wireless: 802.11 b/g/n
+* 2.4 GHz Wi-Fi connection (maximum 150 Mbps)
+* Built-in antenna
+* Micro-USB connector
+* Wi-Fi Direct (P2P), P2P Discovery, P2P Group Owner mode, and P2P Power Management
+* Operating modes: STA/AP/STA+AP
+* Bluetooth BLE 4.2
+* 30 pins
+* GPIO with PWM, I2C, SPI, etc. functions
+* Operating voltage: 4.5–9 V
+* Transfer rate: 110–460800 bps
+* Supports remote firmware upgrades
+* Analog-to-digital converter (ADC)
+* Dimensions: 5.5 x 2.8 x 1.3 cm (total dimensions, including pins)
+
+=========
+
+Reference
+=========
+https://docs.zephyrproject.org/latest/boards/others/doit_esp32_devkit_v1/doc/index.html
+
+
+
