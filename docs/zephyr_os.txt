@@ -28,3 +28,6 @@ Build flow:
   5. west sdk install installs the Espressif toolchain
   6. west build compiles the application for esp32_devkitc/esp32/procpu board
   7. west flash writes the binary to the ESP32 via USB serial port
+
+Notes:
+To turn off QEMU emulation of the built zypher os + src image, (CTRL+X, A)
