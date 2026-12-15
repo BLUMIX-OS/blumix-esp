@@ -1,4 +1,7 @@
-int main()
+#include <zephyr/sys/printk.h>
+
+int main(void)
 {
-	return 0;
+    printk("Hello World!\n");
+    return 0;
 }
