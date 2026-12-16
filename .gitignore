@@ -13,3 +13,5 @@ tools/
 *.o
 
 doc/
+
+build-qemu/

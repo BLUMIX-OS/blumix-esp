@@ -42,11 +42,27 @@ endif
 
 DTC := $(call find_exe,dtc)
 CMAKE := $(call find_exe,cmake)
+
+ifndef QEMU_XTENSA
 QEMU_XTENSA := $(call find_exe,qemu-system-xtensa)
+endif
 ZEPHYR_BASE := $(abspath ./zephyr)
 
-BOARD_QEMU ?= esp32_devkitc/esp32/procpu/qemu
-BOARD_REAL ?= esp32_devkitc/esp32/procpu
+BOARD_REAL ?= doit_esp32_devkit_v1/esp32/procpu
+BOARD_QEMU ?= $(BOARD_REAL)
+
+BUILD_REAL ?= build
+BUILD_QEMU ?= build-qemu
+
+QEMU_FLASH_MB ?= 4
+QEMU_IMAGE := $(BUILD_QEMU)/flash_image.bin
+
+QEMU_BOOT_OFFSET ?= 0x1000
+
+QEMU_CONF := $(abspath boards/qemu.conf)
+QEMU_OVERLAY := $(abspath boards/qemu.overlay)
+QEMU_CMAKE_ARGS := -DEXTRA_CONF_FILE="$(QEMU_CONF)" \
+	$(if $(wildcard boards/qemu.overlay),-DEXTRA_DTC_OVERLAY_FILE="$(QEMU_OVERLAY)",)
 
 PORT ?=
 
@@ -61,14 +77,15 @@ BLOBS_STAMP := $(STAMP_DIR)/blobs.done
 PACKAGES_STAMP := $(STAMP_DIR)/packages.done
 EXPORT_STAMP := $(STAMP_DIR)/export.done
 SDK_STAMP := $(STAMP_DIR)/sdk.done
+ESPTOOL_STAMP := $(STAMP_DIR)/esptool.done
 
 WEST_DIRS := zephyr modules bootloader tools optional .west
 
 REQUIRED_VARS := PYTHON PIP DTC CMAKE
 
-.PHONY: all setup build run build-real flash monitor update clean distclean \
-        ensure-variables ensure-espressif-qemu check-tools westclean \
-        resetstamps check-sdk format lint format-check redo-%
+.PHONY: all setup build qemu-image run build-real flash monitor update clean distclean \
+		ensure-variables ensure-espressif-qemu check-tools westclean \
+		resetstamps check-sdk format lint format-check redo-%
 
 all: build
 
@@ -116,23 +133,34 @@ $(SDK_STAMP): $(EXPORT_STAMP)
 	cd "$(ZEPHYR_BASE)" && "$(VENV_PYTHON)" -m west sdk install -t $(SDK_TOOLCHAIN) $(if $(SDK_INSTALL_DIR),--install-dir "$(SDK_INSTALL_DIR)",)
 	@$(VENV_PYTHON) -c "open('$@', 'w').close()"
 
+$(ESPTOOL_STAMP): $(PACKAGES_STAMP) | $(STAMP_DIR)
+	@$(VENV_PYTHON) -c "import esptool" 2>$(NULL) || $(VENV_PIP) install esptool
+	@$(VENV_PYTHON) -c "open('$@', 'w').close()"
+
 build: $(SDK_STAMP)
 	@echo Building application for QEMU target $(BOARD_QEMU)...
-	$(VENV_PYTHON) -m west build -p auto -b $(BOARD_QEMU) --no-sysbuild .
+	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --no-sysbuild . -- $(QEMU_CMAKE_ARGS)
 	@echo QEMU build complete.
 
-run: ensure-espressif-qemu build
+qemu-image: build $(ESPTOOL_STAMP)
+	@echo Creating $(QEMU_FLASH_MB)MB flash image $(QEMU_IMAGE)...
+	$(VENV_PYTHON) -m esptool --chip esp32 merge_bin \
+		--flash_mode dio --flash_freq 40m --flash_size $(QEMU_FLASH_MB)MB \
+		--fill-flash-size $(QEMU_FLASH_MB)MB \
+		-o $(QEMU_IMAGE) $(QEMU_BOOT_OFFSET) $(BUILD_QEMU)/zephyr/zephyr.bin
+
+run: ensure-espressif-qemu qemu-image
 	@echo Running ESP32 simulation in Espressif QEMU - press Ctrl+A then X to exit...
-	$(VENV_PYTHON) -m west build -t run
+	$(QEMU_XTENSA) -nographic -machine esp32 -drive file=$(QEMU_IMAGE),if=mtd,format=raw
 
 build-real: $(SDK_STAMP)
 	@echo Building application for physical hardware $(BOARD_REAL)...
-	$(VENV_PYTHON) -m west build -p always -b $(BOARD_REAL) .
+	$(VENV_PYTHON) -m west build -d $(BUILD_REAL) -p always -b $(BOARD_REAL) .
 	@echo Hardware build complete.
 
 flash: build-real
 	@echo Flashing firmware onto physical ESP32: $(BOARD_REAL)...
-	$(VENV_PYTHON) -m west flash $(if $(PORT),--esp-device $(PORT),)
+	$(VENV_PYTHON) -m west flash -d $(BUILD_REAL) $(if $(PORT),--esp-device $(PORT),)
 	@echo Flash complete.
 
 monitor: $(SDK_STAMP)
@@ -146,9 +174,10 @@ update: $(WEST_INIT_MARK)
 	$(VENV_PYTHON) -m west packages pip --install
 
 clean:
-	@echo Cleaning build directory...
-	$(call RMDIR,build)
-	@echo Build directory cleaned.
+	@echo Cleaning build directories...
+	$(call RMDIR,$(BUILD_REAL))
+	$(call RMDIR,$(BUILD_QEMU))
+	@echo Build directories cleaned.
 
 westclean:
 	@echo Cleaning West workspace...
@@ -175,7 +204,7 @@ ensure-variables:
 			$(error Error: Tool $(var) not found in PATH. Please read the documentation: https://zephyrproject.org)))
 
 ensure-espressif-qemu:
-	@$(PYTHON) -c "import shutil, subprocess, sys; exe = shutil.which('qemu-system-xtensa'); \
+	@$(PYTHON) -c "import shutil, subprocess, sys; exe = shutil.which(r'$(QEMU_XTENSA)'); \
 		sys.exit('Error: qemu-system-xtensa not found in PATH. Install Espressif QEMU: https://github.com/espressif/qemu') if not exe else None; \
 		out = subprocess.check_output([exe, '-machine', 'help'], text=True, stderr=subprocess.STDOUT); \
 		sys.exit('Error: Found qemu-system-xtensa, but it lacks ESP32 machine support (not Espressif fork).') if 'esp32' not in out else print('Espressif QEMU verified:', exe)"
@@ -185,12 +214,12 @@ check-tools: ensure-variables ensure-espressif-qemu
 
 format: build
 	@echo Formatting source files...
-	$(VENV_PYTHON) -m west build -t format 
+	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -t format
 	@echo Source files formatted.
 
 lint: build
 	@echo Checking format of source files...
-	$(VENV_PYTHON) -m west build -t format-check
+	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -t format-check
 	@echo Source files format checked.
 
 format-check: lint
