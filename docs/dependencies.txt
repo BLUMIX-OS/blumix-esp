@@ -1,0 +1,23 @@
+python >= 3.12
+  Official site: https://www.python.org/
+  Used as the main scripting language for the project build system and tools.
+
+DTC >= 1.4.6
+  Official site: https://devicetree.org/technologies/device-tree/compiler/
+  Used to compile device tree sources (.dts) for Zephyr.
+
+west >= 1.5.0
+  Official site: https://github.com/zephyrproject-rtos/west
+  Zephyr workflow tool for managing projects, modules, blobs, and SDK installation.
+
+esptool >= 5.7.0
+  Official site: https://github.com/espressif/esptool/
+  Used to flash and monitor ESP32 chips via serial port.
+
+requests >= 2.34.2
+  Official site: https://pypi.org/project/requests/
+  HTTP library used for API communication with the Blumix server.
+
+jsonschema >= 4.26.0
+  Official site: https://pypi.org/project/jsonschema/
+  Used for JSON validation in the project configuration and data processing.

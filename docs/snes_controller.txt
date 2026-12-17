@@ -1,0 +1,59 @@
+Port 1
+  _
+ / \
+| 7 | -- GND
+| 6 | <> joypad IO D6
+| 5 | <- joypad 1 D1
+|---|
+| 4 | <- joypad 1 D0
+| 3 | -> OUT0
+| 2 | -> joypad 1 /OE
+| 1 | -- +5V 
+|___|
+
+Port 2
+ ___
+|   |
+| 1 | -- +5V
+| 2 | -> joypad 2 /OE
+| 3 | -> OUT0
+| 4 | <- joypad 2 D0
+|---|
+| 5 | <- joypad 2 D1
+| 6 | <> joypad IO D7
+| 7 | -- GND
+ \_/
+
+
+
+OUT0: Output to the controller, used on standard controllers to latch the current button state. Written manually via JOYOUT D0 or automatically during autoread.
+joypad 1 /OE, joypad 2 /OE: Clocks the joypad. Asserted when reading JOYSER0 (joypad 1) or JOYSER1 (joypad 2) and during autoread.
+joypad 1 D1..0: Controller input read manually via JOYSER0 D1..0 or automatically via JOY1 (D0) and JOY3 (D1).
+joypad 2 D1..0: Controller input read manually via JOYSER1 D1..0 or automatically via JOY2 (D0) and JOY4 (D1).
+joypad IO D7..6: Bidirectional IO bits accessed through RDIO and WRIO D7..6. D7 also functions specially as a light pen input via OPHCT and OPVCT.
+
+Color 	  Pin  	 Name
+White 	  1 	   +5V
+Yellow  	2 	   joypad /OE
+Orange  	3 	   OUT0
+Red 	    4 	   joypad D0
+Brown 	  7 	   GND 
+
+From SNESDEV
+- https://snes.nesdev.org/wiki/Controller_connector
+
+===================
+SNES Communication
+===================
+
+The esp32-wroom is connected in Controller Port 2 of snes hardware, you can see the mapping in snes_controller.txt.
+
+
+Pin 1 sends 5V energy, and is connected to HV logic level converter entry, to give energy to the LLC.
+Pin 2 is CLOCK signal, in auto-read, its automatically asserted after latch signal turn 0.
+Pin 3 is LATCH signal, in auto-read is called to freeze control state for clock reading after that.
+Pin 4 is DATA signal, information sent from controller to SNES, step by clock, 16 bits.
+Pin 5 & 6 are isolated beacuse they are useless in this architecture.
+Pin 7 is connected in esp32/protoboard GND.
+
+snes_controller_view.png explain the flow.

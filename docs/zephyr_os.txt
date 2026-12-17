@@ -1,0 +1,33 @@
+Zephyr OS
+  Official site: https://www.zephyrproject.org/
+  Real-time operating system for resource-constrained devices, used as the main OS for the ESP32 interface.
+
+Why Zephyr was chosen for this project:
+  - Standardized driver model for GPIO, UART, and I2C peripherals
+  - Consistent API across different hardware platforms (ESP32, other MCUs)
+  - Built-in device tree support for hardware abstraction
+  - Zepphyros simplification: Zephyr's standardized drivers reduce the need for board-specific code, making the SNES controller communication work the same way on any Zephyr-supported board.
+
+Project structure using Zephyr:
+  - CMakeLists.txt uses find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+  - prj.conf enables ESP32-specific configuration
+  - Source files in src/ include Zephyr headers via <zephyr.h>, <device.h>, <drivers/gpio.h>, <drivers/uart.h>
+  - Device tree (.dts files) defines SNES controller pins and LLC GPIO mapping
+  - west tool manages Zephyr modules, blobs, and SDK installation
+
+Dependencies from dependencies.txt used by Zephyr:
+  - DTC (Device Tree Compiler) >= 1.4.6: Compiles .dts files into .dtb binaries at build time
+  - west >= 1.5.0: Fetches Zephyr SDK, packages, and binary blobs for ESP32
+  - esptool: Flashes the built Zephyr binary onto the physical ESP32 hardware
+
+Build flow:
+  1. west init downloads Zephyr from https://github.com/zephyrproject-rtos/zephyr
+  2. west update fetches modules and blobs
+  3. west packages pip installs Python dependencies (DTC, jsonschema, requests)
+  4. west zephyr-export generates CMake package config
+  5. west sdk install installs the Espressif toolchain
+  6. west build compiles the application for esp32_devkitc/esp32/procpu board
+  7. west flash writes the binary to the ESP32 via USB serial port
+
+Notes:
+To turn off QEMU emulation of the built zypher os + src image, (CTRL+X, A)
