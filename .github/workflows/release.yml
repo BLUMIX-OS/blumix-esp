@@ -23,8 +23,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             device-tree-compiler \
             ninja-build \
-            python3-venv \
-            python3-esptool
+            python3-pip \
+            python3-venv
+
+      - name: Install esptool
+        run: python3 -m pip install --break-system-packages esptool
 
       - name: Build QEMU flash image
         run: make qemu-image
