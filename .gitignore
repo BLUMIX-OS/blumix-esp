@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+
+.west/
+zephyr/
+modules/
+bootloader/
+tools/
+
+.vscode/*
+*.o
+
+doc/
+
+build-qemu/

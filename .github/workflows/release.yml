@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build flash images and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            device-tree-compiler \
+            ninja-build \
+            python3-venv
+
+      - name: Build QEMU flash image
+        run: make qemu-image
+
+      - name: Build ESP32 firmware
+        run: make build-real
+
+      - name: Prepare release assets
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          safe_tag="${TAG//\//-}"
+          mkdir -p dist
+
+          # QEMU flash image built by `make qemu-image`.
+          cp build-qemu/flash_image.bin \
+            "dist/blumix-esp-${safe_tag}-qemu-flash.bin"
+
+          # ESP32 flash image: merge the application at 0x1000 into a full
+          # 4 MB image (flashable at 0x0), mirroring the QEMU image recipe.
+          .venv/bin/python -m esptool --chip esp32 merge_bin \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB \
+            --fill-flash-size 4MB \
+            -o "dist/blumix-esp-${safe_tag}-esp32-flash.bin" \
+            0x1000 build/zephyr/zephyr.bin
+
+          cp build/zephyr/zephyr.elf \
+            "dist/blumix-esp-${safe_tag}-esp32.elf"
+
+          (cd dist && sha256sum *.bin *.elf > SHA256SUMS.txt)
+
+          ls -lh dist
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          prerelease_flag=""
+          if [[ "${TAG}" =~ -(alpha|beta|rc) ]]; then
+            prerelease_flag="--prerelease"
+          fi
+
+          gh release create "${TAG}" dist/* \
+            --title "Blumix ESP ${TAG}" \
+            --generate-notes \
+            --verify-tag \
+            ${prerelease_flag}
