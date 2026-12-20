@@ -17,17 +17,20 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             device-tree-compiler \
-            ninja-build \
-            python3-pip \
-            python3-venv
+            ninja-build
 
       - name: Install esptool
-        run: python3 -m pip install --break-system-packages esptool
+        run: python3.12 -m pip install --break-system-packages esptool
 
       - name: Build QEMU flash image
         run: make qemu-image
