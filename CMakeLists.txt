@@ -1,4 +1,11 @@
 cmake_minimum_required(VERSION 3.20.0)
+
+list(APPEND QEMU_EXTRA_FLAGS
+  -chardev socket,id=uart0,host=127.0.0.1,port=5555,server=on,wait=off
+  -serial chardev:uart0
+  -qtest tcp:127.0.0.1:5556,server,nowait
+)
+
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(blumix_esp)
 
