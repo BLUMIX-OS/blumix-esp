@@ -42,6 +42,8 @@ endif
 
 DTC := $(call find_exe,dtc)
 CMAKE := $(call find_exe,cmake)
+CLANG_FORMAT := $(call find_exe,clang-format)
+FORMAT_FILES := $(shell find src -type f \( -name '*.c' -o -name '*.h' \) 2>$(NULL))
 
 ifndef QEMU_XTENSA
 QEMU_XTENSA := $(call find_exe,qemu-system-xtensa)
@@ -212,14 +214,16 @@ ensure-espressif-qemu:
 check-tools: ensure-variables ensure-espressif-qemu
 	@echo PYTHON=$(PYTHON) PIP=$(PIP) DTC=$(DTC) CMAKE=$(CMAKE) QEMU_XTENSA=$(QEMU_XTENSA)
 
-format: build
+format:
+	$(if $(CLANG_FORMAT),,$(error Error: clang-format not found in PATH.))
 	@echo Formatting source files...
-	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -t format
+	$(CLANG_FORMAT) -i -style=file $(FORMAT_FILES)
 	@echo Source files formatted.
 
-lint: build
+lint:
+	$(if $(CLANG_FORMAT),,$(error Error: clang-format not found in PATH.))
 	@echo Checking format of source files...
-	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -t format-check
+	$(CLANG_FORMAT) --dry-run --Werror -style=file $(FORMAT_FILES)
 	@echo Source files format checked.
 
 format-check: lint
