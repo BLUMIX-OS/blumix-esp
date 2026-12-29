@@ -8,14 +8,15 @@ the emulated ESP32 in QEMU.
 ## QEMU emulation quick start
 
 ```sh
-make setup
 make run
 ```
 
-`make run` starts QEMU paused, waits for its GDB/QMP ports, starts the Blumix
-PC client in the background writing to `log.txt`, and runs the SNES stepper in
-the foreground. Press Enter for each GPIO operation; in another terminal run
-`tail -f log.txt` to follow the Blumix client.
+`make run` automatically checks and performs any missing prerequisite steps
+(`setup`, `build`, `qemu-tool`, and `qemu-image`) before launching. It starts
+QEMU paused, waits for its GDB/QMP ports, starts the Blumix PC client in the
+background writing to `log.txt`, and runs the SNES stepper in the foreground.
+Press Enter for each GPIO operation; in another terminal run `tail -f log.txt`
+to follow the Blumix client.
 
 | Target | Purpose |
 | --- | --- |

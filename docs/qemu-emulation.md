@@ -144,16 +144,17 @@ cleanly.
 
 ## Build and launch
 
-Set up the Zephyr workspace and run the emulator:
+Run the emulator:
 
 ```sh
-make setup
 make run
 ```
 
-`make run` builds the firmware image and locally patched QEMU if needed, starts
-QEMU paused, waits for the GDB and QMP ports, starts `blumix.py` in the
-background writing to `log.txt`, and then runs `snes.py` in the foreground.
+`make run` automatically checks and performs missing prerequisite steps
+(`setup`, `build`, `qemu-tool`, and `qemu-image`) as Make dependencies before
+launching. It starts QEMU paused, waits for the GDB and QMP ports, starts
+`blumix.py` in the background writing to `log.txt`, and then runs `snes.py` in
+the foreground.
 Control the flow with Enter in that terminal. Watch Blumix output in another
 terminal:
 
