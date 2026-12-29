@@ -10,7 +10,8 @@
 
 #define FIFO_SIZE 8
 
-enum snes_state {
+enum snes_state
+{
 	STATE_IDLE,
 	STATE_PHASE_A,
 	STATE_PHASE_B,
@@ -30,7 +31,8 @@ static bool rx_have_high;
 
 static void fifo_push(uint16_t word)
 {
-	if (fifo_count == FIFO_SIZE) {
+	if (fifo_count == FIFO_SIZE)
+	{
 		return;
 	}
 	fifo[fifo_tail] = word;
@@ -40,7 +42,8 @@ static void fifo_push(uint16_t word)
 
 static bool fifo_pop(uint16_t *word)
 {
-	if (fifo_count == 0U) {
+	if (fifo_count == 0U)
+	{
 		return false;
 	}
 	*word = fifo[fifo_head];
@@ -59,11 +62,15 @@ static void uart_poll_rx(void)
 {
 	unsigned char byte;
 
-	while (uart_poll_in(uart, &byte) == 0) {
-		if (!rx_have_high) {
+	while (uart_poll_in(uart, &byte) == 0)
+	{
+		if (!rx_have_high)
+		{
 			rx_high = byte;
 			rx_have_high = true;
-		} else {
+		}
+		else
+		{
 			uint16_t word = (uint16_t)(((uint16_t)rx_high << 8) | byte);
 
 			rx_have_high = false;
@@ -90,7 +97,8 @@ int main(void)
 	uint16_t captured = 0;
 	unsigned int phase_b_rises = 0;
 
-	if (!device_is_ready(gpio) || !device_is_ready(uart)) {
+	if (!device_is_ready(gpio) || !device_is_ready(uart))
+	{
 		return 1;
 	}
 
@@ -98,7 +106,8 @@ int main(void)
 	gpio_pin_configure(gpio, LATCH_PIN, GPIO_INPUT);
 	gpio_pin_configure(gpio, DATA_PIN, GPIO_OUTPUT_INACTIVE);
 
-	while (true) {
+	while (true)
+	{
 		int clock;
 		int latch;
 		bool clock_rise;
@@ -108,7 +117,8 @@ int main(void)
 		uart_poll_rx();
 		clock = gpio_pin_get_raw(gpio, CLOCK_PIN);
 		latch = gpio_pin_get_raw(gpio, LATCH_PIN);
-		if (clock < 0 || latch < 0) {
+		if (clock < 0 || latch < 0)
+		{
 			k_sleep(K_MSEC(1));
 			continue;
 		}
@@ -117,47 +127,68 @@ int main(void)
 		clock_fall = !clock && previous_clock;
 		latch_fall = !latch && previous_latch;
 
-		if (state == STATE_IDLE) {
-			if (latch && !previous_latch && !clock) {
+		if (state == STATE_IDLE)
+		{
+			if (latch && !previous_latch && !clock)
+			{
 				latch_armed = true;
 			}
-			if (latch_fall && latch_armed && !clock) {
+			if (latch_fall && latch_armed && !clock)
+			{
 				latch_armed = false;
-				if (!fifo_pop(&output_word)) {
+				if (!fifo_pop(&output_word))
+				{
 					output_word = 0;
 				}
 				set_data_bit(output_word, 0);
 				phase_a_rises = 0;
 				state = STATE_PHASE_A;
-			} else if (latch_fall) {
+			}
+			else if (latch_fall)
+			{
 				latch_armed = false;
 			}
-		} else if (state == STATE_PHASE_A) {
-			if (clock_rise) {
+		}
+		else if (state == STATE_PHASE_A)
+		{
+			if (clock_rise)
+			{
 				phase_a_rises++;
-				if (phase_a_rises >= 16U) {
+				if (phase_a_rises >= 16U)
+				{
 					state = STATE_PHASE_B;
 					captured = 0;
 					phase_b_rises = 0;
 				}
-			} else if (clock_fall) {
-				if (phase_a_rises < 16U) {
+			}
+			else if (clock_fall)
+			{
+				if (phase_a_rises < 16U)
+				{
 					set_data_bit(output_word, phase_a_rises);
 				}
 			}
-		} else if (state == STATE_PHASE_B) {
-			if (clock_rise) {
+		}
+		else if (state == STATE_PHASE_B)
+		{
+			if (clock_rise)
+			{
 				captured = (uint16_t)((captured << 1) | (latch ? 1U : 0U));
 				phase_b_rises++;
-				if (phase_b_rises >= 16U) {
-					if (captured != 0U) {
+				if (phase_b_rises >= 16U)
+				{
+					if (captured != 0U)
+					{
 						uart_send_word(captured);
 					}
 					state = latch ? STATE_PHASE_B_DONE : STATE_IDLE;
 				}
 			}
-		} else if (state == STATE_PHASE_B_DONE) {
-			if (!latch) {
+		}
+		else if (state == STATE_PHASE_B_DONE)
+		{
+			if (!latch)
+			{
 				state = STATE_IDLE;
 			}
 		}

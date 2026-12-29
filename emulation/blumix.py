@@ -54,12 +54,12 @@ def main():
                 if word != PING_WORD:
                     continue
 
-                print("(PING RECEBIDO)", flush=True)
+                print("(PING RECEIVED)", flush=True)
                 try:
                     connection.sendall(PONG_WORD.to_bytes(2, "big"))
                 except OSError:
                     return 0
-                print("(PONG ENVIADO)", flush=True)
+                print("(PONG SENT)", flush=True)
     except KeyboardInterrupt:
         return 130
     finally:
