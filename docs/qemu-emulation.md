@@ -138,8 +138,8 @@ Blumix turned On, waiting for messages.
 
 It retries the UART TCP connection on `127.0.0.1:5555` until QEMU is available,
 then reads 16-bit big-endian words forever. On PING (`0xAAAA`) it prints
-`(PING RECEBIDO)`, sends PONG (`0xBBBB`) as two big-endian bytes, and prints
-`(PONG ENVIADO)`. Other words are ignored. Ctrl+C or a closed UART socket exits
+`(PING RECEIVED)`, sends PONG (`0xBBBB`) as two big-endian bytes, and prints
+`(PONG SENT)`. Other words are ignored. Ctrl+C or a closed UART socket exits
 cleanly.
 
 ## Build and launch
