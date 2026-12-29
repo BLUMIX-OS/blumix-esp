@@ -33,21 +33,23 @@ PYTHON := $(or $(call find_exe,python),$(call find_exe,py))
 PIP := $(or $(call find_exe,pip),$(call find_exe,pip3))
 VENV_PYTHON := $(abspath .venv/Scripts/python.exe)
 VENV_PIP := $(abspath .venv/Scripts/pip.exe)
+VENV_BIN := $(abspath .venv/Scripts)
 else
 PYTHON := $(or $(call find_exe,python3),$(call find_exe,python))
 PIP := $(or $(call find_exe,pip3),$(call find_exe,pip))
 VENV_PYTHON := $(abspath .venv/bin/python)
 VENV_PIP := $(abspath .venv/bin/pip)
+VENV_BIN := $(abspath .venv/bin)
 endif
+
+export PATH := $(VENV_BIN):$(PATH)
 
 DTC := $(call find_exe,dtc)
 CMAKE := $(call find_exe,cmake)
 CLANG_FORMAT := $(call find_exe,clang-format)
 FORMAT_FILES := $(shell find src -type f \( -name '*.c' -o -name '*.h' \) 2>$(NULL))
 
-ifndef QEMU_XTENSA
-QEMU_XTENSA := $(call find_exe,qemu-system-xtensa)
-endif
+QEMU_XTENSA ?= $(abspath .tools/qemu/install/bin/qemu-system-xtensa)
 ZEPHYR_BASE := $(abspath ./zephyr)
 
 BOARD_REAL ?= doit_esp32_devkit_v1/esp32/procpu
@@ -85,8 +87,8 @@ WEST_DIRS := zephyr modules bootloader tools optional .west
 
 REQUIRED_VARS := PYTHON PIP DTC CMAKE
 
-.PHONY: all setup build qemu-image run build-real flash monitor update clean distclean \
-		ensure-variables ensure-espressif-qemu check-tools westclean \
+.PHONY: all setup build qemu-image qemu-tool run run-esp run-snes run-blumix build-real flash monitor update \
+		clean distclean ensure-variables ensure-espressif-qemu check-tools westclean \
 		resetstamps check-sdk format lint format-check redo-%
 
 all: build
@@ -151,9 +153,24 @@ qemu-image: build $(ESPTOOL_STAMP)
 		--fill-flash-size $(QEMU_FLASH_MB)MB \
 		-o $(QEMU_IMAGE) $(QEMU_BOOT_OFFSET) $(BUILD_QEMU)/zephyr/zephyr.bin
 
-run: ensure-espressif-qemu qemu-image
-	@echo Running ESP32 simulation in Espressif QEMU - press Ctrl+A then X to exit...
-	$(QEMU_XTENSA) -nographic -machine esp32 -drive file=$(QEMU_IMAGE),if=mtd,format=raw
+qemu-tool:
+	@BLUMIX_QEMU_BUILD_DIR="$(abspath .tools/qemu)" scripts/build_qemu.sh
+
+run: qemu-tool qemu-image
+	@echo Starting QEMU, Blumix client, and SNES stepper - press Ctrl+C to exit...
+	$(PYTHON) scripts/run_qemu.py --qemu "$(QEMU_XTENSA)" --image "$(QEMU_IMAGE)"
+
+run-esp: qemu-tool qemu-image
+	@echo Starting QEMU paused - press Ctrl+C to exit...
+	$(PYTHON) scripts/run_qemu.py --qemu "$(QEMU_XTENSA)" --image "$(QEMU_IMAGE)" --esp
+
+run-snes:
+	@echo Waiting for QEMU GDB/QMP ports, then starting SNES stepper - press Ctrl+C to exit...
+	$(PYTHON) scripts/run_qemu.py --snes
+
+run-blumix:
+	@echo Starting Blumix PC client - press Ctrl+C to exit...
+	$(PYTHON) -u emulation/blumix.py 2>&1 | tee log.txt
 
 build-real: $(SDK_STAMP)
 	@echo Building application for physical hardware $(BOARD_REAL)...

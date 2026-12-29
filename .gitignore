@@ -15,3 +15,5 @@ tools/
 doc/
 
 build-qemu/
+.tools/
+log.txt
