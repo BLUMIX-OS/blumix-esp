@@ -156,11 +156,11 @@ qemu-image: build $(ESPTOOL_STAMP)
 qemu-tool:
 	@BLUMIX_QEMU_BUILD_DIR="$(abspath .tools/qemu)" scripts/build_qemu.sh
 
-run: qemu-tool qemu-image
+run: setup qemu-tool qemu-image
 	@echo Starting QEMU, Blumix client, and SNES stepper - press Ctrl+C to exit...
 	$(PYTHON) scripts/run_qemu.py --qemu "$(QEMU_XTENSA)" --image "$(QEMU_IMAGE)"
 
-run-esp: qemu-tool qemu-image
+run-esp: setup qemu-tool qemu-image
 	@echo Starting QEMU paused - press Ctrl+C to exit...
 	$(PYTHON) scripts/run_qemu.py --qemu "$(QEMU_XTENSA)" --image "$(QEMU_IMAGE)" --esp
 
