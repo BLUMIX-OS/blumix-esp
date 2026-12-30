@@ -2,8 +2,9 @@ blumix esp
 ==========
 
 Blumix ESP is an ESP32-based interface for connecting an SNES controller port
-to Bluemix services. The same firmware source runs on physical hardware and on
-the emulated ESP32 in QEMU.
+to Blumix services. The firmware is built as two Zephyr AMP images: PRO_CPU
+handles UART and shared IPC setup, while APP_CPU runs the SNES timing engine.
+Sysbuild packages both images with MCUboot for hardware and QEMU.
 
 ## QEMU emulation quick start
 
@@ -27,7 +28,8 @@ to follow the Blumix client.
 
 The transport channels are UART0 on TCP `127.0.0.1:5555` (Blumix client),
 GDB on `5557` (SNES stepper), and QMP on `5558` (SNES stepper only). UART uses
-16-bit big-endian binary words: PING `0xAAAA`, PONG `0xBBBB`, and WAIT `0x0000`.
+16-bit binary words in four-byte frames (`STX`, little-endian word, `ETX`):
+PING `0xAAAA`, PONG `0xBBBB`, and WAIT `0x0000`.
 
 For the complete frame sequence, pins, protocol, Enter flow, and shutdown
 behavior, see [docs/qemu-emulation.md](docs/qemu-emulation.md).

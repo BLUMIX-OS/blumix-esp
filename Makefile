@@ -47,7 +47,7 @@ export PATH := $(VENV_BIN):$(PATH)
 DTC := $(call find_exe,dtc)
 CMAKE := $(call find_exe,cmake)
 CLANG_FORMAT := $(call find_exe,clang-format)
-FORMAT_FILES := $(shell find src -type f \( -name '*.c' -o -name '*.h' \) 2>$(NULL))
+FORMAT_FILES := $(shell find src include -type f \( -name '*.c' -o -name '*.h' \) 2>$(NULL))
 
 QEMU_XTENSA ?= $(abspath .tools/qemu/install/bin/qemu-system-xtensa)
 ZEPHYR_BASE := $(abspath ./zephyr)
@@ -57,6 +57,10 @@ BOARD_QEMU ?= $(BOARD_REAL)
 
 BUILD_REAL ?= build
 BUILD_QEMU ?= build-qemu
+
+QEMU_MCUBOOT_IMAGE := $(BUILD_QEMU)/mcuboot/zephyr/zephyr.bin
+QEMU_PROCPU_IMAGE := $(BUILD_QEMU)/blumix-esp/zephyr/zephyr.signed.bin
+QEMU_APPCPU_IMAGE := $(BUILD_QEMU)/appcpu_fw/zephyr/zephyr.signed.bin
 
 QEMU_FLASH_MB ?= 4
 QEMU_IMAGE := $(BUILD_QEMU)/flash_image.bin
@@ -141,17 +145,35 @@ $(ESPTOOL_STAMP): $(PACKAGES_STAMP) | $(STAMP_DIR)
 	@$(VENV_PYTHON) -c "import esptool" 2>$(NULL) || $(VENV_PIP) install esptool
 	@$(VENV_PYTHON) -c "open('$@', 'w').close()"
 
+ifeq ($(findstring cmd.exe,$(SHELL)),cmd.exe)
 build: $(SDK_STAMP)
 	@echo Building application for QEMU target $(BOARD_QEMU)...
-	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --no-sysbuild . -- $(QEMU_CMAKE_ARGS)
+	@if exist "$(subst /,\,$(BUILD_QEMU)\build.ninja)" ( \
+		$(CMAKE) --build $(BUILD_QEMU) \
+	) else ( \
+		$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --sysbuild . -- $(QEMU_CMAKE_ARGS) \
+	)
 	@echo QEMU build complete.
+else
+build: $(SDK_STAMP)
+	@echo Building application for QEMU target $(BOARD_QEMU)...
+	@if [ -f "$(BUILD_QEMU)/build.ninja" ]; then \
+		$(CMAKE) --build $(BUILD_QEMU); \
+	else \
+		$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --sysbuild . -- $(QEMU_CMAKE_ARGS); \
+	fi
+	@echo QEMU build complete.
+endif
 
 qemu-image: build $(ESPTOOL_STAMP)
 	@echo Creating $(QEMU_FLASH_MB)MB flash image $(QEMU_IMAGE)...
 	$(VENV_PYTHON) -m esptool --chip esp32 merge_bin \
 		--flash_mode dio --flash_freq 40m --flash_size $(QEMU_FLASH_MB)MB \
 		--fill-flash-size $(QEMU_FLASH_MB)MB \
-		-o $(QEMU_IMAGE) $(QEMU_BOOT_OFFSET) $(BUILD_QEMU)/zephyr/zephyr.bin
+		-o $(QEMU_IMAGE) \
+		$(QEMU_BOOT_OFFSET) $(QEMU_MCUBOOT_IMAGE) \
+		0x20000 $(QEMU_PROCPU_IMAGE) \
+		0x2c0000 $(QEMU_APPCPU_IMAGE)
 
 qemu-tool:
 	@BLUMIX_QEMU_BUILD_DIR="$(abspath .tools/qemu)" scripts/build_qemu.sh
@@ -174,7 +196,7 @@ run-blumix:
 
 build-real: $(SDK_STAMP)
 	@echo Building application for physical hardware $(BOARD_REAL)...
-	$(VENV_PYTHON) -m west build -d $(BUILD_REAL) -p always -b $(BOARD_REAL) .
+	$(VENV_PYTHON) -m west build -d $(BUILD_REAL) -p always -b $(BOARD_REAL) --sysbuild .
 	@echo Hardware build complete.
 
 flash: build-real

@@ -3,8 +3,12 @@
 The firmware in `src/` is shared by physical hardware and QEMU. No QEMU-specific
 code is compiled into the ESP firmware. Three processes participate in the test:
 
-1. **ESP firmware** (`src/main.c`): runs on the emulated ESP32 DOIT DevKit V1
-   using the normal Zephyr GPIO and UART drivers.
+1. **ESP firmware**: Sysbuild boots MCUboot, then the PRO_CPU application in
+   `src/procpu/` loads the APP_CPU image from its AMP partition. PRO_CPU owns
+   UART and initializes fixed shared DRAM IPC; APP_CPU owns the SNES timing
+   loop in `src/appcpu/engine/`, split into per-phase handlers, with direct GPIO
+   access isolated under `src/appcpu/gpio/`. PRO_CPU bootstrap, UART transport,
+   and ROM-output stubs are separate modules under `src/procpu/`.
 2. **SNES emulator** (`emulation/snes.py`): drives CLOCK and LATCH and reads
    DATA through QEMU GDB/QMP, one GPIO operation per Enter step.
 3. **Blumix PC client** (`emulation/blumix.py`): exchanges 16-bit words with the
@@ -18,10 +22,10 @@ code is compiled into the ESP firmware. Three processes participate in the test:
 | DATA | 19 | Output |
 | LATCH | 23 | Input |
 
-The firmware uses only the Zephyr GPIO driver (`gpio_pin_configure`,
-`gpio_pin_get_raw`, `gpio_pin_set_raw`) and changes one pin per call. DATA is
-read from bit 19 of `GPIO_IN`; the QEMU GPIO model loops the output pin back
-into `GPIO_IN`.
+The two images keep the GPIO assignments unchanged. PRO_CPU drives DATA low
+before publishing the IPC initialization marker. APP_CPU waits for that marker,
+then configures the SNES pins and takes ownership. The timing loop reads and
+writes the ESP32 GPIO registers directly to keep the edge path deterministic.
 
 `snes.py` also changes one input pin per write. A write to `GPIO_IN` changes
 only CLOCK (`1 << 18`) or only LATCH (`1 << 23`), never both.
@@ -52,32 +56,38 @@ All sockets listen on `127.0.0.1`:
 
 ## UART serial protocol
 
-UART carries only 16-bit binary words, sent as two bytes, **big-endian** (high
-byte first). No text is sent on UART; the firmware prints no banner or status
-text. `blumix.py` prints its own messages to stdout (and, for `make run`,
-`log.txt`).
+UART carries only four-byte binary frames: `STX (0x02)`, the 16-bit word in
+little-endian order, then `ETX (0x03)`. The receiver reads the two payload bytes
+by position, so either control value is also valid inside a word. No text is
+sent on UART; the firmware prints no banner or status text. `blumix.py` prints
+its own messages to stdout (and, for `make run`, `log.txt`).
 
 | Name | Value | Direction |
 | --- | ---: | --- |
 | PING | `0xAAAA` | SNES -> ESP -> PC |
 | PONG | `0xBBBB` | PC -> ESP -> SNES |
-| WAIT | `0x0000` | ESP -> SNES when the ESP-to-SNES FIFO is empty |
+| WAIT | `0x0000` | ESP -> SNES when the ESP-to-SNES ring is empty |
 
 ESP receive path (PC -> ESP):
 
-- Firmware polls UART0 with `uart_poll_in`, collects two bytes, and builds one
-  16-bit word with the first byte as the high byte.
-- The word is pushed into an 8-entry ESP-to-SNES FIFO. If the FIFO is full, the
-  new word is dropped.
-- In Phase A, the firmware pops one word from that FIFO and sends it unchanged
+- Firmware polls UART0 with `uart_poll_in`, synchronizes to STX, collects the
+  low and high payload bytes, and accepts the word only when ETX follows.
+- The word is pushed into the fixed 4096-entry ESP-to-SNES ring in shared
+  internal DRAM. If the ring is full, the new word is dropped.
+- In Phase A, the firmware pops one word from that ring and sends it unchanged
   to the SNES.
 
 ESP transmit path (ESP -> PC):
 
 - When Phase B captures 16 bits from the SNES, the firmware sends the word to
-  UART as two bytes, big-endian, unless the word is `0x0000`.
+  UART as STX, low byte, high byte, and ETX unless the word is `0x0000`.
 - A captured `0x0000` is not sent on UART. The firmware sends captured words
   blindly and does not parse PING or PONG.
+
+The reverse direction uses its own fixed 4096-entry ring. Both rings have
+monotonic 32-bit head and tail counters; producer and consumer never allocate
+memory or wait for each other. The rings occupy equal halves of the reserved
+shared DRAM window below the APP_CPU image region.
 
 ## SNES frame model and Enter flow
 
@@ -90,7 +100,7 @@ GPIO timer loop.
 
 1. Set LATCH = 1 while CLOCK = 0 (one Enter step).
 2. Set LATCH = 0 while CLOCK = 0 (one Enter step). The ESP detects the latch
-   pulse, pops one FIFO word (or uses `0x0000` when empty), and puts bit 15 on
+   pulse, pops one ring word (or uses `0x0000` when empty), and puts bit 15 on
    DATA.
 3. Repeat 16 times, one bit per clock:
    - Set CLOCK = 1 (one Enter step), then sample DATA (one Enter step).
@@ -137,10 +147,9 @@ Blumix turned On, waiting for messages.
 ```
 
 It retries the UART TCP connection on `127.0.0.1:5555` until QEMU is available,
-then reads 16-bit big-endian words forever. On PING (`0xAAAA`) it prints
-`(PING RECEIVED)`, sends PONG (`0xBBBB`) as two big-endian bytes, and prints
-`(PONG SENT)`. Other words are ignored. Ctrl+C or a closed UART socket exits
-cleanly.
+then reads fixed four-byte frames forever. On PING (`0xAAAA`) it prints
+`(PING RECEIVED)`, sends a framed PONG (`0xBBBB`), and prints `(PONG SENT)`.
+Other words are ignored. Ctrl+C or a closed UART socket exits cleanly.
 
 ## Build and launch
 
@@ -155,6 +164,9 @@ make run
 launching. It starts QEMU paused, waits for the GDB and QMP ports, starts
 `blumix.py` in the background writing to `log.txt`, and then runs `snes.py` in
 the foreground.
+`make build` uses Sysbuild and MCUboot for both cores. `make qemu-image` merges
+MCUboot at `0x1000`, PRO_CPU at `0x20000`, and APP_CPU at `0x2c0000` into the
+full 4 MB flash image.
 Control the flow with Enter in that terminal. Watch Blumix output in another
 terminal:
 

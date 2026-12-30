@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Blumix PC client speaking the 16-bit binary UART protocol."""
+"""Blumix PC client speaking framed 16-bit binary UART words."""
 
 import argparse
 import socket
@@ -7,8 +7,11 @@ import sys
 import time
 
 
+STX = 0x02
+ETX = 0x03
 PING_WORD = 0xAAAA
 PONG_WORD = 0xBBBB
+FRAME_SIZE = 4
 
 
 def parse_args():
@@ -24,6 +27,31 @@ def connect_forever(host, port):
             return socket.create_connection((host, port), timeout=1)
         except OSError:
             time.sleep(0.1)
+
+
+def extract_frames(buffer):
+    """Yield complete (little-endian) words and discard malformed frames."""
+    words = []
+    while True:
+        try:
+            start = buffer.index(STX)
+        except ValueError:
+            buffer.clear()
+            break
+        if start:
+            del buffer[:start]
+        if len(buffer) < FRAME_SIZE:
+            break
+        if buffer[FRAME_SIZE - 1] != ETX:
+            del buffer[:FRAME_SIZE]
+            continue
+        words.append(int.from_bytes(buffer[1:3], "little"))
+        del buffer[:FRAME_SIZE]
+    return words
+
+
+def encode_word(word):
+    return bytes((STX, word & 0xFF, (word >> 8) & 0xFF, ETX))
 
 
 def main():
@@ -47,16 +75,13 @@ def main():
                 return 0
 
             buffer.extend(chunk)
-            while len(buffer) >= 2:
-                word = int.from_bytes(buffer[:2], "big")
-                del buffer[:2]
-
+            for word in extract_frames(buffer):
                 if word != PING_WORD:
                     continue
 
                 print("(PING RECEIVED)", flush=True)
                 try:
-                    connection.sendall(PONG_WORD.to_bytes(2, "big"))
+                    connection.sendall(encode_word(PONG_WORD))
                 except OSError:
                     return 0
                 print("(PONG SENT)", flush=True)
