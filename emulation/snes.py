@@ -27,6 +27,7 @@ LATCH_BIT = 1 << 23
 PING_WORD = 0xAAAA
 PONG_WORD = 0xBBBB
 WAIT_WORD = 0x0000
+ESP_PRESENT_WORD = 0xA55A
 
 SETTLE_SECONDS = 0.02
 BOOT_WAIT_SECONDS = 1.5
@@ -62,8 +63,13 @@ def choose_gdb(requested):
         if path:
             return path
     repo_root = Path(__file__).resolve().parent.parent
-    cache_file = repo_root / "build-qemu" / "CMakeCache.txt"
-    if cache_file.is_file():
+    cache_files = (
+        repo_root / "build-qemu" / "CMakeCache.txt",
+        repo_root / "build-qemu" / "blumix-esp" / "CMakeCache.txt",
+    )
+    for cache_file in cache_files:
+        if not cache_file.is_file():
+            continue
         prefix = "ZEPHYR_SDK_INSTALL_DIR:PATH="
         sdk_root = next(
             (line[len(prefix) :] for line in cache_file.read_text().splitlines() if line.startswith(prefix)),
@@ -71,6 +77,15 @@ def choose_gdb(requested):
         )
         if sdk_root:
             sdk_gdb = Path(sdk_root) / "gnu/xtensa-espressif_esp32_zephyr-elf/bin/xtensa-espressif_esp32_zephyr-elf-gdb"
+            if sdk_gdb.is_file():
+                return str(sdk_gdb)
+        compiler_prefix = "CMAKE_C_COMPILER:FILEPATH="
+        compiler = next(
+            (Path(line[len(compiler_prefix) :]) for line in cache_file.read_text().splitlines() if line.startswith(compiler_prefix)),
+            None,
+        )
+        if compiler is not None and compiler.name.endswith("-gcc"):
+            sdk_gdb = compiler.with_name(compiler.name[:-3] + "gdb")
             if sdk_gdb.is_file():
                 return str(sdk_gdb)
     raise RuntimeError("Xtensa GDB not found; set GDB_XTENSA to the ESP32 Zephyr GDB executable")
@@ -438,33 +453,25 @@ def main():
 
         stdin_reader = StdinReader()
         port = SnesPort(session)
-        pending_ping = True
-        waiting_pong = False
         frame = 0
-
         while True:
             frame += 1
             print(f"\n=== Frame {frame} ===", flush=True)
-
             received = phase_a(port, session, stdin_reader)
-            if received == PONG_WORD:
-                print("(PONG RECEBIDO)", flush=True)
-                pending_ping = True
-                waiting_pong = False
-            elif received == WAIT_WORD:
-                print("(WAIT)", flush=True)
-            else:
-                print(f"0x{received:04X}", flush=True)
+            if received == ESP_PRESENT_WORD:
+                print("(ESP IDENTIFIED)", flush=True)
+                break
+            print(f"(WAIT {received:04X})", flush=True)
 
-            if pending_ping:
-                send_word = PING_WORD
-                print("(PING)", flush=True)
-                pending_ping = False
-                waiting_pong = True
-            else:
-                send_word = WAIT_WORD
-                print("(WAIT ENVIADO)", flush=True)
-            phase_b(port, session, stdin_reader, send_word)
+        phase_b(port, session, stdin_reader, PING_WORD)
+        print("(PING SENT)", flush=True)
+        received = phase_a(port, session, stdin_reader)
+        if received == PONG_WORD:
+            print("(PONG RECEIVED)", flush=True)
+        else:
+            print(f"(EXPECTED PONG, RECEIVED 0x{received:04X})", flush=True)
+
+        loop(port, session, stdin_reader)
     except ShutdownRequested:
         pass
     except GdbClosedError as error:
@@ -484,6 +491,18 @@ def main():
             if qmp is not None:
                 qmp.close()
     return exit_code
+
+
+def loop(port, session, stdin_reader):
+    """Read one optional SNES-to-ESP Phase A word per frame indefinitely."""
+    frame = 0
+    while True:
+        frame += 1
+        received = phase_a(port, session, stdin_reader)
+        if received == WAIT_WORD:
+            print(f"(WAIT NONE) frame={frame}", flush=True)
+        else:
+            print(f"(0x{received:04X}) frame={frame}", flush=True)
 
 
 if __name__ == "__main__":
