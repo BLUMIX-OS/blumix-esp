@@ -449,6 +449,8 @@ def main():
         print(f"GDB adapter connected to {args.host}:{args.port}", flush=True)
 
         qmp.cont()
+
+        print("MCUBoot started, waiting for OS initialization...")
         wait_with_health(session, BOOT_WAIT_SECONDS)
 
         stdin_reader = StdinReader()
@@ -471,6 +473,9 @@ def main():
         else:
             print(f"(EXPECTED PONG, RECEIVED 0x{received:04X})", flush=True)
 
+        # Finish the PONG frame's Phase B before entering the WAIT loop.
+        phase_b(port, session, stdin_reader, WAIT_WORD)
+        print("(WAIT SENT)", flush=True)
         loop(port, session, stdin_reader)
     except ShutdownRequested:
         pass
@@ -494,7 +499,7 @@ def main():
 
 
 def loop(port, session, stdin_reader):
-    """Read one optional SNES-to-ESP Phase A word per frame indefinitely."""
+    """Exchange complete Phase A/B WAIT frames indefinitely."""
     frame = 0
     while True:
         frame += 1
@@ -503,6 +508,8 @@ def loop(port, session, stdin_reader):
             print(f"(WAIT NONE) frame={frame}", flush=True)
         else:
             print(f"(0x{received:04X}) frame={frame}", flush=True)
+        phase_b(port, session, stdin_reader, WAIT_WORD)
+        print("(WAIT SENT)", flush=True)
 
 
 if __name__ == "__main__":
