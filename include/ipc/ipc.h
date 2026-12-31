@@ -5,6 +5,14 @@
 #define SNES_DATA_PIN 19
 #define SNES_LATCH_PIN 23
 
+/*
+ * Both images include this same header and link the IPC routines through the
+ * same IRAM section name.  Only the queues and metadata are shared: they live
+ * in the fixed DRAM window declared by src/ipc/linker_ipc.ld, while each
+ * image links its own copy of the routines into its IRAM segment.
+ */
+#define IPC_IRAM_SECTION ".iram1.ipc"
+
 /* The fixed DRAM window is split into two equal halves by linker_ipc.ld. */
 #define IPC_QUEUE_LOG2 12
 #define IPC_QUEUE_CAPACITY (1U << IPC_QUEUE_LOG2)
