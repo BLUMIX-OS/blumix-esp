@@ -27,6 +27,11 @@ before publishing the IPC initialization marker. APP_CPU waits for that marker,
 then configures the SNES pins and takes ownership. The timing loop reads and
 writes the ESP32 GPIO registers directly to keep the edge path deterministic.
 
+Both images include the same IPC header and section declaration. Each image
+links the `.iram1.ipc` routines into its own IRAM segment, while both queue
+arrays and all four head/tail counters live at the same fixed addresses in
+shared DRAM declared by `src/ipc/linker_ipc.ld`.
+
 `snes.py` also changes one input pin per write. A write to `GPIO_IN` changes
 only CLOCK (`1 << 18`) or only LATCH (`1 << 23`), never both.
 
@@ -51,16 +56,19 @@ All sockets listen on `127.0.0.1`:
   that the QMP port is listening before starting `snes.py`.
 - UART is a separate local TCP socket. It is never routed through QMP.
 - QEMU starts with `-S` (paused). The launcher does not resume the guest.
-  `snes.py` attaches GDB, sends the first QMP `cont`, and waits about 1.5
-  seconds for firmware boot before the first GPIO operation.
+  `snes.py` attaches GDB, sends the first QMP `cont`, and waits 60 seconds
+  for firmware boot before the first GPIO operation. The generous window
+  accommodates MCUboot validation on heavily loaded or slower machines.
 
 ## UART serial protocol
 
 UART carries only four-byte binary frames: `STX (0x02)`, the 16-bit word in
 little-endian order, then `ETX (0x03)`. The receiver reads the two payload bytes
 by position, so either control value is also valid inside a word. No text is
-sent on UART; the firmware prints no banner or status text. `blumix.py` prints
-its own messages to stdout (and, for `make run`, `log.txt`).
+sent on UART by the firmware; MCUboot and both application images disable
+consoles and early ESP HAL logging. The ESP32 mask ROM emits its own fixed
+startup diagnostics before MCUboot runs. `blumix.py` prints its own messages to
+stdout (and, for `make run`, `log.txt`).
 
 | Name | Value | Direction |
 | --- | ---: | --- |
@@ -209,7 +217,7 @@ Separate-terminal use is also supported:
 
 `snes.py` starts the Xtensa GDB as a child process with `--interpreter=mi2`,
 attaches with `-target-select remote 127.0.0.1:5557`, connects to QMP, runs
-`qmp_capabilities`, sends one initial `cont`, and waits 1.5 seconds. It uses a
+`qmp_capabilities`, sends one initial `cont`, and waits 60 seconds. It uses a
 custom GDB MI client rather than `pygdbmi`.
 
 Each GPIO write or DATA read performs:

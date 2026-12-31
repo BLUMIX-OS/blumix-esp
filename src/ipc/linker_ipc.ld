@@ -1,4 +1,11 @@
-/* ESP32 DRAM not claimed by either image, ROM, or Bluetooth shared memory. */
+/*
+ * Shared DRAM contract for both the PRO_CPU and APP_CPU images.  Both images
+ * include this same fragment so every IPC symbol resolves to an identical
+ * address.  The IRAM routines themselves stay in each image's own segment
+ * via IPC_IRAM_SECTION in include/ipc/ipc.h.
+ *
+ * ESP32 DRAM not claimed by either image, ROM, or Bluetooth shared memory.
+ */
 .ipc_shared 0x3ffe5240 (NOLOAD) :
 {
     __ipc_shared_start = .;

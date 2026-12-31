@@ -1,6 +1,6 @@
 #include <ipc/ipc.h>
 
-.section .iram1.ipc,"ax",@progbits
+.section IPC_IRAM_SECTION,"ax",@progbits
 
 	.literal_position
 
@@ -153,6 +153,7 @@
 		memw
 		addi a7, a7, 1
 		s32i a7, a4, 0
+		memw
 		movi a2, 0
 		retw
 
@@ -181,6 +182,7 @@
 		memw
 		addi a7, a7, 1
 		s32i a7, a3, 0
+		memw
 		retw
 
 
