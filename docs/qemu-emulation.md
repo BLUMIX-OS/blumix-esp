@@ -150,7 +150,7 @@ sleeps 1 ms.
 
 On start, `blumix.py` prints:
 
-```
+```sh
 Blumix turned On, waiting for messages.
 ```
 
