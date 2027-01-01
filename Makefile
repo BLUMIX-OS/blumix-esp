@@ -33,19 +33,23 @@ PYTHON := $(or $(call find_exe,python),$(call find_exe,py))
 PIP := $(or $(call find_exe,pip),$(call find_exe,pip3))
 VENV_PYTHON := $(abspath .venv/Scripts/python.exe)
 VENV_PIP := $(abspath .venv/Scripts/pip.exe)
+VENV_BIN := $(abspath .venv/Scripts)
 else
 PYTHON := $(or $(call find_exe,python3),$(call find_exe,python))
 PIP := $(or $(call find_exe,pip3),$(call find_exe,pip))
 VENV_PYTHON := $(abspath .venv/bin/python)
 VENV_PIP := $(abspath .venv/bin/pip)
+VENV_BIN := $(abspath .venv/bin)
 endif
+
+export PATH := $(VENV_BIN):$(PATH)
 
 DTC := $(call find_exe,dtc)
 CMAKE := $(call find_exe,cmake)
+CLANG_FORMAT := $(call find_exe,clang-format)
+FORMAT_FILES := $(shell find src include -type f \( -name '*.c' -o -name '*.h' \) 2>$(NULL))
 
-ifndef QEMU_XTENSA
-QEMU_XTENSA := $(call find_exe,qemu-system-xtensa)
-endif
+QEMU_XTENSA ?= $(abspath .tools/qemu/install/bin/qemu-system-xtensa)
 ZEPHYR_BASE := $(abspath ./zephyr)
 
 BOARD_REAL ?= doit_esp32_devkit_v1/esp32/procpu
@@ -53,6 +57,10 @@ BOARD_QEMU ?= $(BOARD_REAL)
 
 BUILD_REAL ?= build
 BUILD_QEMU ?= build-qemu
+
+QEMU_MCUBOOT_IMAGE := $(BUILD_QEMU)/mcuboot/zephyr/zephyr.bin
+QEMU_PROCPU_IMAGE := $(BUILD_QEMU)/blumix-esp/zephyr/zephyr.signed.bin
+QEMU_APPCPU_IMAGE := $(BUILD_QEMU)/appcpu_fw/zephyr/zephyr.signed.bin
 
 QEMU_FLASH_MB ?= 4
 QEMU_IMAGE := $(BUILD_QEMU)/flash_image.bin
@@ -83,8 +91,8 @@ WEST_DIRS := zephyr modules bootloader tools optional .west
 
 REQUIRED_VARS := PYTHON PIP DTC CMAKE
 
-.PHONY: all setup build qemu-image run build-real flash monitor update clean distclean \
-		ensure-variables ensure-espressif-qemu check-tools westclean \
+.PHONY: all setup build qemu-image qemu-tool run run-esp run-snes run-blumix build-real flash monitor update \
+		clean distclean ensure-variables ensure-espressif-qemu check-tools westclean \
 		resetstamps check-sdk format lint format-check redo-%
 
 all: build
@@ -137,25 +145,58 @@ $(ESPTOOL_STAMP): $(PACKAGES_STAMP) | $(STAMP_DIR)
 	@$(VENV_PYTHON) -c "import esptool" 2>$(NULL) || $(VENV_PIP) install esptool
 	@$(VENV_PYTHON) -c "open('$@', 'w').close()"
 
+ifeq ($(findstring cmd.exe,$(SHELL)),cmd.exe)
 build: $(SDK_STAMP)
 	@echo Building application for QEMU target $(BOARD_QEMU)...
-	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --no-sysbuild . -- $(QEMU_CMAKE_ARGS)
+	@if exist "$(subst /,\,$(BUILD_QEMU)\build.ninja)" ( \
+		$(CMAKE) --build $(BUILD_QEMU) \
+	) else ( \
+		$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --sysbuild . -- $(QEMU_CMAKE_ARGS) \
+	)
 	@echo QEMU build complete.
+else
+build: $(SDK_STAMP)
+	@echo Building application for QEMU target $(BOARD_QEMU)...
+	@if [ -f "$(BUILD_QEMU)/build.ninja" ]; then \
+		$(CMAKE) --build $(BUILD_QEMU); \
+	else \
+		$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -p auto -b $(BOARD_QEMU) --sysbuild . -- $(QEMU_CMAKE_ARGS); \
+	fi
+	@echo QEMU build complete.
+endif
 
 qemu-image: build $(ESPTOOL_STAMP)
 	@echo Creating $(QEMU_FLASH_MB)MB flash image $(QEMU_IMAGE)...
 	$(VENV_PYTHON) -m esptool --chip esp32 merge_bin \
 		--flash_mode dio --flash_freq 40m --flash_size $(QEMU_FLASH_MB)MB \
 		--fill-flash-size $(QEMU_FLASH_MB)MB \
-		-o $(QEMU_IMAGE) $(QEMU_BOOT_OFFSET) $(BUILD_QEMU)/zephyr/zephyr.bin
+		-o $(QEMU_IMAGE) \
+		$(QEMU_BOOT_OFFSET) $(QEMU_MCUBOOT_IMAGE) \
+		0x20000 $(QEMU_PROCPU_IMAGE) \
+		0x2c0000 $(QEMU_APPCPU_IMAGE)
 
-run: ensure-espressif-qemu qemu-image
-	@echo Running ESP32 simulation in Espressif QEMU - press Ctrl+A then X to exit...
-	$(QEMU_XTENSA) -nographic -machine esp32 -drive file=$(QEMU_IMAGE),if=mtd,format=raw
+qemu-tool:
+	@BLUMIX_QEMU_BUILD_DIR="$(abspath .tools/qemu)" scripts/build_qemu.sh
+
+run: setup qemu-tool qemu-image
+	@echo Starting QEMU, Blumix client, and SNES stepper - press Ctrl+C to exit...
+	$(PYTHON) scripts/run_qemu.py --qemu "$(QEMU_XTENSA)" --image "$(QEMU_IMAGE)"
+
+run-esp: setup qemu-tool qemu-image
+	@echo Starting QEMU paused - press Ctrl+C to exit...
+	$(PYTHON) scripts/run_qemu.py --qemu "$(QEMU_XTENSA)" --image "$(QEMU_IMAGE)" --esp
+
+run-snes:
+	@echo Waiting for QEMU GDB/QMP ports, then starting SNES stepper - press Ctrl+C to exit...
+	$(PYTHON) scripts/run_qemu.py --snes
+
+run-blumix:
+	@echo Starting Blumix PC client - press Ctrl+C to exit...
+	$(PYTHON) -u emulation/blumix.py 2>&1 | tee log.txt
 
 build-real: $(SDK_STAMP)
 	@echo Building application for physical hardware $(BOARD_REAL)...
-	$(VENV_PYTHON) -m west build -d $(BUILD_REAL) -p always -b $(BOARD_REAL) .
+	$(VENV_PYTHON) -m west build -d $(BUILD_REAL) -p always -b $(BOARD_REAL) --sysbuild .
 	@echo Hardware build complete.
 
 flash: build-real
@@ -212,14 +253,16 @@ ensure-espressif-qemu:
 check-tools: ensure-variables ensure-espressif-qemu
 	@echo PYTHON=$(PYTHON) PIP=$(PIP) DTC=$(DTC) CMAKE=$(CMAKE) QEMU_XTENSA=$(QEMU_XTENSA)
 
-format: build
+format:
+	$(if $(CLANG_FORMAT),,$(error Error: clang-format not found in PATH.))
 	@echo Formatting source files...
-	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -t format
+	$(CLANG_FORMAT) -i -style=file $(FORMAT_FILES)
 	@echo Source files formatted.
 
-lint: build
+lint:
+	$(if $(CLANG_FORMAT),,$(error Error: clang-format not found in PATH.))
 	@echo Checking format of source files...
-	$(VENV_PYTHON) -m west build -d $(BUILD_QEMU) -t format-check
+	$(CLANG_FORMAT) --dry-run --Werror -style=file $(FORMAT_FILES)
 	@echo Source files format checked.
 
 format-check: lint

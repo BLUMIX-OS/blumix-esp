@@ -1,0 +1,9 @@
+/ {
+	chosen {
+		zephyr,ipc = &ipm0;
+	};
+};
+
+&ipm0 {
+	status = "okay";
+};
