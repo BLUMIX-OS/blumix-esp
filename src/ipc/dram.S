@@ -5,7 +5,7 @@
 
 	.global ipc_init_magic
 	ipc_init_magic:
-    		.space 4
+			.space 4
 
 
 .section .ipc_shared.q0,"aw",@nobits
