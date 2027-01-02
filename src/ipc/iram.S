@@ -1,3 +1,48 @@
+/*
+; iram.S
+;
+; All labels placed here are in IRAM which is a segment from DOIT ESP32 DevKit1's SRAM.
+; Each image of the AMP archicteture links its own copy of the routines into its IRAM segment
+;
+; ESP32 give to us 16 registers from a0 to a15.
+; a0...a7 are shared with parent routine (using call8, GCC pattern).
+; a8...15 are shared with child rountine (using call8, GCC pattern).
+;
+; In this file the following pattern is used:
+; 
+; Global routine (parent):
+;    a0 - internal (retw).
+;    a1 - internal (stack).
+;    a2 - argument from C & return to C.
+;    a3 - long argument from C (64 bit).
+;    a4...a7 - not used.
+;    a8...a9 - child internal (may corrupt).
+;    a10 - always receive the argument from child.
+;    a11...a15 - general registers to send to child routine.
+;
+;    Default usage of general registers (optional):
+;    a11 -> circular-array address
+;    a12 -> head (start)
+;    a13 -> tail (end)
+;    a14 -> capacity of array - 1 (always 4095 (4096-1))
+;    a15 -> value to be pushed or Null.
+;
+; Child routine:
+;    a0 - internal (retw).
+;    a1 - internal (stack).
+;    a2 - return to parent.
+;    a3...a7 - general information from parent.
+;    a8...a15 - private registers to manipulate general data.
+;
+;    Child -> Parent
+;    a3    -> a11
+;    a4    -> a12
+;    a5    -> a13
+;    a6    -> a14
+;    a7    -> a15
+;
+*/
+
 #include <ipc/ipc.h>
 
 .section IPC_IRAM_SECTION,"ax",@progbits
@@ -34,14 +79,19 @@
 	.type esp_to_snes_push,@function
 	esp_to_snes_push:
 		entry a1, 16
-		mov a13, a2
-		l32r a10, .Lq0_data
-		l32r a11, .Lq0_head
-		l32r a12, .Lq0_tail
+
+		mov a15, a2
+
+		l32r a11, .Lq0_data
+		l32r a12, .Lq0_head
+		l32r a13, .Lq0_tail
+
 		movi a14, 1
 		slli a14, a14, IPC_QUEUE_LOG2
 		addi a14, a14, -1
+
 		call8 .Lipc_push
+
 		mov a2, a10
 		retw
 
@@ -53,29 +103,17 @@
 	.type esp_to_snes_pop,@function
 	esp_to_snes_pop:
 		entry a1, 16
-		l32r a10, .Lq0_data
-		l32r a11, .Lq0_head
-		l32r a12, .Lq0_tail
-		movi a13, 1
-		slli a13, a13, IPC_QUEUE_LOG2
-		addi a13, a13, -1
+
+		l32r a11, .Lq0_data
+		l32r a12, .Lq0_head
+		l32r a13, .Lq0_tail
+
+		movi a14, 1
+		slli a14, a14, IPC_QUEUE_LOG2
+		addi a14, a14, -1
+
 		call8 .Lipc_pop
-		mov a2, a10
-		retw
 
-
-	.align 4
-
-
-	.global esp_to_snes_free
-	.type esp_to_snes_free,@function
-	esp_to_snes_free:
-		entry a1, 16
-		l32r a10, .Lq0_head
-		l32r a11, .Lq0_tail
-		movi a12, 1
-		slli a12, a12, IPC_QUEUE_LOG2
-		call8 .Lipc_free
 		mov a2, a10
 		retw
 
@@ -87,14 +125,19 @@
 	.type snes_to_esp_push,@function
 	snes_to_esp_push:
 		entry a1, 16
-		mov a13, a2
-		l32r a10, .Lq1_data
-		l32r a11, .Lq1_head
-		l32r a12, .Lq1_tail
+
+		mov a15, a2
+
+		l32r a11, .Lq1_data
+		l32r a12, .Lq1_head
+		l32r a13, .Lq1_tail
+
 		movi a14, 1
 		slli a14, a14, IPC_QUEUE_LOG2
 		addi a14, a14, -1
+
 		call8 .Lipc_push
+
 		mov a2, a10
 		retw
 
@@ -106,43 +149,33 @@
 	.type snes_to_esp_pop,@function
 	snes_to_esp_pop:
 		entry a1, 16
-		l32r a10, .Lq1_data
-		l32r a11, .Lq1_head
-		l32r a12, .Lq1_tail
-		movi a13, 1
-		slli a13, a13, IPC_QUEUE_LOG2
-		addi a13, a13, -1
+
+		l32r a11, .Lq1_data
+		l32r a12, .Lq1_head
+		l32r a13, .Lq1_tail
+
+		movi a14, 1
+		slli a14, a14, IPC_QUEUE_LOG2
+		addi a14, a14, -1
+
 		call8 .Lipc_pop
+
 		mov a2, a10
 		retw
 
 
 	.align 4
-
-
-	.global snes_to_esp_free
-	.type snes_to_esp_free,@function
-	snes_to_esp_free:
-		entry a1, 16
-		l32r a10, .Lq1_head
-		l32r a11, .Lq1_tail
-		movi a12, 1
-		slli a12, a12, IPC_QUEUE_LOG2
-		call8 .Lipc_free
-		mov a2, a10
-		retw
-
-
-	.align 4
-
 
 
 	.Lipc_push:
 		entry a1, 16
-		memw
-		l32i a7, a4, 0
-		l32i a8, a3, 0
-		sub a8, a7, a8
+;--------------------------------------------------------
+; PAREI AQUI!!!!!!!!!!!!!!!!!!!!!!!!!!
+;---------------------------------------------------------
+		l32i a12, a4, 0
+		l32i a11, a3, 0
+
+		sub a8, a12, a11
 		movi a9, 1
 		slli a9, a9, IPC_QUEUE_LOG2
 		bgeu a8, a9, .Lipc_full
@@ -192,18 +225,3 @@
 	.Lipc_empty:
 		movi a2, 0
 		retw
-
-
-	.align 4
-
-
-	.Lipc_free:
-		entry a1, 16
-		memw
-		l32i a5, a2, 0
-		l32i a6, a3, 0
-		sub a6, a6, a5
-		sub a2, a4, a6
-		retw
-
-

@@ -6,6 +6,7 @@
  *
  * ESP32 DRAM not claimed by either image, ROM, or Bluetooth shared memory.
  */
+
 .ipc_shared 0x3ffe5240 (NOLOAD) :
 {
     __ipc_shared_start = .;

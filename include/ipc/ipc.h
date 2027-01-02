@@ -13,7 +13,6 @@
  */
 #define IPC_IRAM_SECTION ".iram1.ipc"
 
-/* The fixed DRAM window is split into two equal halves by linker_ipc.ld. */
 #define IPC_QUEUE_LOG2 12
 #define IPC_QUEUE_CAPACITY (1U << IPC_QUEUE_LOG2)
 #define IPC_QUEUE_MASK (IPC_QUEUE_CAPACITY - 1U)
@@ -32,11 +31,9 @@ extern volatile uint16_t snes_to_esp_data[IPC_QUEUE_CAPACITY];
 
 int esp_to_snes_push(uint16_t value);
 uint16_t esp_to_snes_pop(void);
-int esp_to_snes_free(void);
 
 int snes_to_esp_push(uint16_t value);
 uint16_t snes_to_esp_pop(void);
-int snes_to_esp_free(void);
 #endif
 
 #endif

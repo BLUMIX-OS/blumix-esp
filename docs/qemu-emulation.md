@@ -27,10 +27,10 @@ before publishing the IPC initialization marker. APP_CPU waits for that marker,
 then configures the SNES pins and takes ownership. The timing loop reads and
 writes the ESP32 GPIO registers directly to keep the edge path deterministic.
 
-Both images include the same IPC header and section declaration. Each image
-links the `.iram1.ipc` routines into its own IRAM segment, while both queue
-arrays and all four head/tail counters live at the same fixed addresses in
-shared DRAM declared by `src/ipc/linker_ipc.ld`.
+Both images include the same IPC header and linker fragment. Each image links
+its own copy of the IPC routines into IRAM; the queue arrays and their counters
+share fixed DRAM addresses. The full memory map and queue sizes are documented
+in `docs/ipc-memory-map.md`.
 
 `snes.py` also changes one input pin per write. A write to `GPIO_IN` changes
 only CLOCK (`1 << 18`) or only LATCH (`1 << 23`), never both.
@@ -94,8 +94,9 @@ ESP transmit path (ESP -> PC):
 
 The reverse direction uses its own fixed 4096-entry ring. Both rings have
 monotonic 32-bit head and tail counters; producer and consumer never allocate
-memory or wait for each other. The rings occupy equal halves of the reserved
-shared DRAM window below the APP_CPU image region.
+memory or wait for each other. Each queue holds 4096 16-bit words (8192 bytes
+of payload). The exact addresses and linker-reserved padding are listed in
+`docs/ipc-memory-map.md`.
 
 ## SNES frame model and Enter flow
 
